@@ -86,33 +86,59 @@ Deno.serve(async (request) => {
   // ── 3. 일정 넣기 ──
   let added = 0
   let forbidden = false
+  /** 처음 실패한 일정의 네이버 응답 — 회원 화면에 그대로 보여 원인을 찾는다. 일정 내용은 들어 있지 않다. */
+  let firstFailure = ''
   for (const ical of icals) {
-    const response = await fetch('https://openapi.naver.com/calendar/createSchedule.json', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token.access_token}`,
-        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-      },
-      body: new URLSearchParams({ calendarId: 'defaultCalendarId', scheduleIcalString: ical }).toString(),
-    }).catch(() => null)
-    const result = response ? await response.json().catch(() => null) : null
-    if (response?.ok && result?.result === 'success') {
+    let result = await createSchedule(token.access_token, ical)
+    // 네이버가 그림 문자(4바이트 글자)를 받지 못하는 경우에 대비해, 실패하면 그림 문자를 빼고 한 번 더 넣는다.
+    const plain = ical.replace(/[\u{10000}-\u{10FFFF}]\uFE0F? ?/gu, '')
+    if (!result.ok && result.status !== 403 && plain !== ical) {
+      const retry = await createSchedule(token.access_token, plain)
+      if (retry.ok) console.error('createSchedule: 그림 문자를 빼니 들어갔다', result.status, result.detail)
+      result = retry.ok ? retry : result
+    }
+    if (result.ok) {
       added += 1
     } else {
-      if (response?.status === 403) forbidden = true
-      // 일정 내용은 적지 않는다 — 상태와 네이버의 오류 문구만.
-      console.error('createSchedule failed', response?.status, result?.errorCode, result?.errorMessage ?? result?.message)
+      if (result.status === 403) forbidden = true
+      if (!firstFailure) firstFailure = `네이버 응답 ${result.status}${result.detail ? ` · ${result.detail}` : ''}`
+      console.error('createSchedule failed', result.status, result.detail)
     }
   }
 
   if (added === 0 && forbidden) {
     return reply(403, {
-      error: '네이버 캘린더 권한을 받지 못했습니다. 동의 화면에서 캘린더 항목을 켰는지 확인해 주세요. 계속 안 되면 운영진에게 알려 주세요.',
+      error: `네이버 캘린더 권한을 받지 못했습니다. 동의 화면에서 캘린더 항목을 켰는지 확인해 주세요. 계속 안 되면 운영진에게 알려 주세요. (${firstFailure})`,
     })
   }
-  if (added === 0) return reply(502, { error: '네이버 캘린더에 넣지 못했습니다. 잠시 후 다시 시도해 주세요.' })
+  if (added === 0) return reply(502, { error: `네이버 캘린더에 넣지 못했습니다. 잠시 후 다시 시도해 주세요. (${firstFailure})` })
   return reply(200, { added, failed: icals.length - added })
 })
+
+/** 일정 하나를 넣는다. 실패하면 네이버의 상태 코드와 오류 문구(짧게)를 돌려준다. */
+async function createSchedule(accessToken: string, ical: string): Promise<{ ok: boolean; status: number; detail: string }> {
+  const response = await fetch('https://openapi.naver.com/calendar/createSchedule.json', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+    },
+    body: new URLSearchParams({ calendarId: 'defaultCalendarId', scheduleIcalString: ical }).toString(),
+  }).catch(() => null)
+  if (!response) return { ok: false, status: 0, detail: '연결 실패' }
+  const text = await response.text().catch(() => '')
+  let body: Record<string, unknown> | null = null
+  try {
+    body = JSON.parse(text)
+  } catch {
+    body = null
+  }
+  if (response.ok && body?.result === 'success') return { ok: true, status: response.status, detail: '' }
+  const detail = body
+    ? [body.errorCode, body.errorMessage ?? body.message ?? body.result].filter((v) => v !== undefined && v !== null).join(' ')
+    : text
+  return { ok: false, status: response.status, detail: String(detail).replace(/\s+/g, ' ').slice(0, 160) }
+}
 
 /** 일정 하나짜리 iCalendar 인지만 본다 — 이 함수가 아무 글이나 실어 나르지 않게. */
 function looksLikeEvent(text: string): boolean {
