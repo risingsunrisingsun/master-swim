@@ -78,11 +78,3 @@ test('이름이 똑같은 회원이 있으면 그쪽만 본다 — 출생연도�
   const members = [member('a', '김민수', 1980), member('b', '김민수B', 1990)]
   expect(rosterMatch(members, '김민수', 1990)).toBeNull()
 })
-
-test('인증 주소 — 로그인은 동의를 다시 묻지 않는다', () => {
-  expect(new URL(authorizeUrl('cid', 'https://example.com/app/', 's')).searchParams.has('auth_type')).toBe(false)
-})
-
-test('인증 주소 — 캘린더는 동의 화면을 다시 띄운다', () => {
-  expect(new URL(authorizeUrl('cid', 'https://example.com/app/', 's', true)).searchParams.get('auth_type')).toBe('reprompt')
-})

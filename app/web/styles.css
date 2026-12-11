@@ -1874,11 +1874,3 @@ input[type='date']::-webkit-date-and-time-value {
   flex-direction: column;
   gap: 6px;
 }
-
-.calendar-connect {
-  width: 100%;
-}
-
-.calendar-help .stack {
-  padding-top: 4px;
-}

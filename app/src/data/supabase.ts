@@ -224,21 +224,6 @@ export class SupabaseBackend implements Backend {
     await this.client.auth.signOut()
   }
 
-  async addToNaverCalendar(code: string, state: string, icals: readonly string[]): Promise<{ added: number; failed: number }> {
-    const { data, error } = await this.client.functions.invoke<{ added: number; failed: number }>('naver-calendar', {
-      body: { code, state, icals },
-    })
-    if (error) {
-      if (error instanceof FunctionsHttpError) {
-        const body = await error.context.json().catch(() => null)
-        if (body && typeof body.error === 'string') throw new UserFacingError(body.error)
-      }
-      throw new UserFacingError('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.')
-    }
-    if (!data || typeof data.added !== 'number') throw new UserFacingError('네이버 캘린더에 넣지 못했습니다.')
-    return { added: data.added, failed: Number(data.failed) || 0 }
-  }
-
   async naverSignIn(code: string, state: string): Promise<NaverResult> {
     const { data, error } = await this.client.functions.invoke<
       { status: 'member'; tokenHash: string } | { status: 'pending'; name: string }

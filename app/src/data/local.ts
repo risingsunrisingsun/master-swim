@@ -146,11 +146,6 @@ export class LocalBackend implements Backend {
    * 데모: 네이버 대신 `demo:실명:출생연도` 를 code 로 받는다(출생연도는 비울 수 있다 — 제공 동의를 끈 경우).
    * 판정은 Edge Function 과 같다.
    */
-  /** 데모에는 네이버가 없다. 화면이 먼저 막지만, 불려도 넣은 척하지 않는다. */
-  async addToNaverCalendar(): Promise<{ added: number; failed: number }> {
-    throw new UserFacingError('데모 모드에서는 캘린더에 넣지 않습니다.')
-  }
-
   async naverSignIn(code: string, _state: string): Promise<NaverResult> {
     const [name = '', yearText = ''] = code.startsWith('demo:') ? code.slice('demo:'.length).split(':').map((s) => s.trim()) : []
     if (!name) throw new UserFacingError('네이버 로그인을 확인하지 못했습니다. 다시 시도해 주세요.')

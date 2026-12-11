@@ -16,17 +16,3 @@ export const SUPABASE_ANON_KEY: string = __SUPABASE_ANON_KEY__
  */
 declare const __NAVER_CLIENT_ID__: string
 export const NAVER_CLIENT_ID: string = __NAVER_CLIENT_ID__
-
-/**
- * 네이버 캘린더에 바로 넣기(ADR-0015). 네이버 개발자센터에서 캘린더 API 권한을 켠 뒤에 `1` 로 둔다 —
- * 권한 없이 버튼만 보이면 회원이 동의 화면까지 갔다가 막힌다.
- */
-declare const __NAVER_CALENDAR__: string
-export const NAVER_CALENDAR: boolean = Boolean(NAVER_CLIENT_ID) && __NAVER_CALENDAR__ === '1'
-
-/**
- * 구글 캘린더에 바로 넣기용 OAuth Client ID(ADR-0015). 공개값이다 — 동의 화면 주소에 그대로 실린다.
- * 브라우저에서만 쓰는 방식이라 Client Secret 은 없다. 비어 있으면 구글 버튼이 없다.
- */
-declare const __GOOGLE_CLIENT_ID__: string
-export const GOOGLE_CLIENT_ID: string = __GOOGLE_CLIENT_ID__

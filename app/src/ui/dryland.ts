@@ -36,11 +36,6 @@ export interface DrylandView {
   block: DrylandBlock | null
   today: string
   error: string | null
-  connect: CalendarConnect
-  /** 방금 캘린더에 넣은 결과. 한 번 보여준다. */
-  notice: string | null
-  /** 캘린더에 넣다가 난 오류. 폼 오류와 따로 둔다 — 폼을 다시 열지 않게. */
-  calendarError: string | null
 }
 
 function dayChips(name: string, chosen: readonly number[], label: string): string {
@@ -138,15 +133,7 @@ function noteHtml(note: SwimNote, settings: TrainingSettings): string {
     </section>`
 }
 
-/** 어느 "바로 넣기" 버튼을 보일지. `demo` 는 누르면 넣지 않고 안내만 한다. */
-export interface CalendarConnect {
-  naver: boolean
-  google: boolean
-  demo: boolean
-}
-
 function calendarHtml(view: DrylandView, block: DrylandBlock): string {
-  const key = eventKey(view.event)
   const tag = blockTag(view.settings.start)
   const links = block.events
     .map(
@@ -154,46 +141,24 @@ function calendarHtml(view: DrylandView, block: DrylandBlock): string {
         `<li><a class="button small-button" target="_blank" rel="noopener" href="${esc(googleLink(event))}">${esc(event.title.replace(`${tag} `, ''))}</a></li>`,
     )
     .join('')
-  const { naver, google } = view.connect
-  const direct = naver || google
-  const connectButtons = `${
-    naver ? `<button type="button" class="button primary calendar-connect" data-action="calendar-connect" data-provider="naver" data-event="${key}">네이버 캘린더에 넣기</button>` : ''
-  }${
-    google ? `<button type="button" class="button primary calendar-connect" data-action="calendar-connect" data-provider="google" data-event="${key}">구글 캘린더에 넣기</button>` : ''
-  }`
-  const fileButton = `<button type="button" class="button${direct ? '' : ' primary'}" data-action="download-ics" data-event="${key}">캘린더 파일 받기 (.ics)</button>`
-  const fileHelp = `<ul class="small bullets">
-          <li><strong>아이폰</strong> — 받은 파일을 열면 캘린더 앱이 전부 추가할지 묻습니다.</li>
-          <li><strong>PC</strong> — 네이버 · 구글 캘린더의 설정 → 가져오기에 파일을 올립니다.</li>
-        </ul>`
-  const manual = `<h3>구글 캘린더에 하나씩 넣기</h3>
-        <p class="small muted">버튼마다 구글 캘린더가 열립니다. 내용을 확인하고 저장을 누르세요.</p>
-        <ul class="calendar-links">${links}</ul>`
-  const body = direct
-    ? `<p class="small">버튼을 누르면 동의 화면이 뜹니다. <strong>캘린더 항목을 켠 채로</strong> 동의하면 일정 ${block.events.length}개가 내 캘린더에 바로 들어갑니다.</p>
-      ${connectButtons}
-      <p class="hint">일정을 넣는 데만 씁니다. 다른 일정을 읽지 않고, 연결 정보를 저장하지 않습니다. 같은 계획을 다시 넣으면 앞의 것을 덮어씁니다.</p>
-      <details class="calendar-help">
-        <summary class="small">다른 캘린더 · 직접 넣기</summary>
-        <div class="stack">
-          ${fileButton}
-          ${fileHelp}
-          ${manual}
-        </div>
-      </details>`
-    : `${fileButton}
-      <details class="calendar-help">
-        <summary class="small">파일로 넣는 방법</summary>
-        ${fileHelp}
-      </details>
-      ${manual}`
-  return `<section class="card stack" id="calendar-card">
+  return `<section class="card stack">
       <h2>캘린더에 넣기</h2>
       <p class="small">${longDateLabel(view.settings.start)}부터 ${BLOCK_WEEKS}주. 일정 ${block.events.length}개가 주마다 반복되고 ${BLOCK_WEEKS}주 뒤에 스스로 끝납니다.</p>
-      ${view.notice ? `<p class="form-ok" role="status">${esc(view.notice)}</p>` : ''}
-      ${errorHtml(view.calendarError)}
-      ${body}
-      <p class="hint">요일이나 시작일을 바꿔 다시 넣으면 앞서 넣은 일정이 남을 수 있습니다. 제목이 ${esc(tag)} 로 시작하는 예전 일정은 캘린더에서 직접 지워 주세요.</p>
+      <button type="button" class="button primary" data-action="download-ics" data-event="${eventKey(view.event)}">캘린더 파일 받기 (.ics)</button>
+      <p class="small muted">받은 파일을 열어 쓰는 캘린더에 넣습니다. 방법은 폰과 캘린더마다 조금씩 다릅니다.</p>
+      <details class="calendar-help">
+        <summary class="small">파일로 넣는 방법</summary>
+        <ul class="small bullets">
+          <li><strong>아이폰</strong> — 받은 파일을 열면 캘린더 앱이 전부 추가할지 묻습니다. 넣을 캘린더(구글 · 네이버 계정)를 고르세요.</li>
+          <li><strong>갤럭시</strong> — 받은 파일을 눌러 캘린더 앱으로 엽니다. 열리지 않으면 PC 에서 넣어 주세요.</li>
+          <li><strong>네이버 캘린더</strong> — PC 에서 캘린더 → 환경설정 → 가져오기에 파일을 올립니다.</li>
+          <li><strong>구글 캘린더</strong> — PC 에서 설정 → 가져오기에 파일을 올리거나, 아래 버튼으로 폰에서 하나씩 넣습니다.</li>
+        </ul>
+      </details>
+      <h3>구글 캘린더에 하나씩 넣기</h3>
+      <p class="small muted">버튼마다 구글 캘린더가 열립니다. 내용을 확인하고 저장을 누르세요.</p>
+      <ul class="calendar-links">${links}</ul>
+      <p class="hint">다시 만들어 넣으면 앞서 넣은 일정이 남습니다. 제목이 ${esc(tag)} 로 시작하는 예전 일정은 캘린더에서 직접 지워 주세요.</p>
     </section>`
 }
 
