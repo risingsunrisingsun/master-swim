@@ -45,6 +45,7 @@ import {
 import { type Bracket, BRACKETS, formulaPlanAt, planProblem, prescribe } from './core/sets'
 import {
   eventKey,
+  eventLabel,
   formatTime,
   hasMinuteField,
   isStroke,
@@ -68,14 +69,39 @@ import {
   type Member,
   SEX_LABEL,
   type SwimEvent,
+  type SwimRecord,
 } from './core/types'
-import { NAVER_CLIENT_ID, SUPABASE_ANON_KEY, SUPABASE_URL } from './config'
+import { GOOGLE_CLIENT_ID, NAVER_CALENDAR, NAVER_CLIENT_ID, SUPABASE_ANON_KEY, SUPABASE_URL } from './config'
 import { authorizeUrl, NAVER_STATE_KEY, newState, readCallback } from './core/naver'
 import { type Backend, type MeetingEntry, UserFacingError } from './data/backend'
 import { DEMO_ADMIN, DEMO_INVITE, DEMO_MEMBER, LocalBackend } from './data/local'
 import { SupabaseBackend } from './data/supabase'
 import { adminRecordsHtml, recordFormHtml, recordsHtml } from './ui/records'
 import { adminSetsHtml, readPlanForm, setsHtml } from './ui/sets'
+import {
+  blockEvents,
+  CALENDAR_PENDING_KEY,
+  type CalendarEvent,
+  type CalendarProvider,
+  defaultSettings,
+  GOOGLE_EVENTS_URL,
+  googleAuthorizeUrl,
+  googleEventBody,
+  naverIcal,
+  parsePending,
+  readGoogleCallback,
+  icsFileName,
+  icsStamp,
+  icsText,
+  nextMonday,
+  parseSettings,
+  settingsProblem,
+  type TrainingSettings,
+  weekRows,
+} from './core/calendar'
+import { drylandProgram, type SwimStroke } from './core/dryland'
+import { swimNote } from './core/swimnote'
+import { type DrylandBlock, drylandHtml } from './ui/dryland'
 import { adminCompetitionHtml, adminCompetitionsHtml, adminRelayHtml, competitionHtml, eventCheckHtml } from './ui/competitions'
 import {
   accountHtml,
@@ -147,6 +173,91 @@ function rememberEvent(event: SwimEvent): void {
   } catch {
     // 저장이 막혀도 이번 세션 동안은 기억한다.
   }
+}
+
+/**
+ * 지상훈련 설정(장비 · 요일 · 시각). 이 기기에만 둔다 — 잃어도 30초면 다시 고르고,
+ * 운동하는 요일과 시각을 서버에 쌓지 않는다(ADR-0014).
+ */
+const TRAINING_KEY = 'nineteen-training'
+function loadTraining(today: string): TrainingSettings | null {
+  try {
+    const saved = parseSettings(JSON.parse(localStorage.getItem(TRAINING_KEY) ?? 'null'))
+    // 지난 블록의 시작일은 다음 월요일로 민다 — 4주 뒤 다시 온 회원이 날짜부터 고치지 않게.
+    return saved && saved.start < today ? { ...saved, start: nextMonday(today) } : saved
+  } catch {
+    return null
+  }
+}
+/** 저장이 막힌 브라우저에서는 이번 세션 동안만 기억한다. */
+let sessionTraining: TrainingSettings | null = null
+function saveTraining(settings: TrainingSettings): void {
+  sessionTraining = settings
+  try {
+    localStorage.setItem(TRAINING_KEY, JSON.stringify(settings))
+  } catch {
+    // 위의 sessionTraining 이 대신한다.
+  }
+}
+
+// ── 캘린더에 바로 넣기 (ADR-0015) ─────────────────────────────
+/** 동의 화면에서 막 돌아왔다. 지상훈련 화면이 한 번 꺼내 쓴다. */
+type CalendarReturn = { provider: 'naver'; code: string; state: string } | { provider: 'google'; token: string }
+let calendarReturn: CalendarReturn | null = null
+let calendarNotice: string | null = null
+let calendarError: string | null = null
+/** 캘린더 결과가 보이게 그 카드로 내려간다. */
+let scrollToCalendar = false
+
+const PROVIDER_LABEL: Record<CalendarProvider, string> = { naver: '네이버', google: '구글' }
+
+/** 구글은 브라우저에서 바로 넣는다. 같은 블록을 다시 넣으면(409) 그 일정을 덮어쓴다. */
+async function pushGoogle(token: string, events: readonly CalendarEvent[], start: string): Promise<{ added: number; failed: number }> {
+  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+  let added = 0
+  let denied = false
+  for (const event of events) {
+    const body = googleEventBody(event, start)
+    const text = JSON.stringify(body)
+    try {
+      let response = await fetch(GOOGLE_EVENTS_URL, { method: 'POST', headers, body: text })
+      if (response.status === 409) response = await fetch(`${GOOGLE_EVENTS_URL}/${body.id}`, { method: 'PUT', headers, body: text })
+      if (response.ok) added += 1
+      else if (response.status === 401 || response.status === 403) denied = true
+    } catch {
+      // 아래에서 넣지 못한 개수로 알린다.
+    }
+  }
+  if (added === 0 && denied) throw new UserFacingError('구글 캘린더 권한을 받지 못했습니다. 동의 화면에서 캘린더 항목을 켜고 다시 눌러 주세요.')
+  if (added === 0) throw new UserFacingError('구글 캘린더에 넣지 못했습니다. 잠시 후 다시 시도해 주세요.')
+  return { added, failed: events.length - added }
+}
+
+async function pushCalendar(arrived: CalendarReturn, events: readonly CalendarEvent[], start: string): Promise<string> {
+  const result =
+    arrived.provider === 'google'
+      ? await pushGoogle(arrived.token, events, start)
+      : await backend.addToNaverCalendar(
+          arrived.code,
+          arrived.state,
+          events.map((event) => naverIcal(event, start, icsStamp(new Date()))),
+        )
+  const name = PROVIDER_LABEL[arrived.provider]
+  return result.failed
+    ? `${name} 캘린더에 일정 ${events.length}개 중 ${result.added}개를 넣었습니다. 나머지는 잠시 후 다시 눌러 주세요.`
+    : `${name} 캘린더에 일정 ${result.added}개를 넣었습니다. 캘린더 앱에서 확인해 보세요.`
+}
+
+/** 기록 · 설정 → 4주 블록. 화면과 파일 내려받기가 같은 것을 쓴다. */
+function trainingBlock(event: SwimEvent, records: readonly SwimRecord[], member: Member, settings: TrainingSettings, today: string): DrylandBlock {
+  const stroke = event.stroke as SwimStroke
+  const diagnosis = records.length ? diagnose(records, event, member.sex, member.birthYear, today) : null
+  const focus = diagnosis?.primary?.kind ?? null
+  const weak = diagnosis?.findings.find((f) => f.kind === 'balance' && f.status === 'focus')?.event?.stroke ?? null
+  const weakStroke = weak && weak !== 'im' ? weak : null
+  const program = drylandProgram({ stroke, focus, weakStroke, gear: settings.gear, perWeek: settings.dryDays.length === 3 ? 3 : 2 })
+  const note = swimNote(stroke, focus, weakStroke)
+  return { program, note, rows: weekRows(settings, program), events: blockEvents({ settings, program, note, eventLabel: eventLabel(event) }) }
 }
 
 const FREE_50: SwimEvent = { stroke: 'free', distance: 50 }
@@ -238,7 +349,10 @@ async function render(): Promise<void> {
   const nav = me && tab ? tabbarHtml(tab, me.role === 'admin') : ''
   app.innerHTML = `${banner}<main class="screen${nav ? ' has-tabbar' : ''}">${html}</main>${nav}`
   app.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })
-  window.scrollTo(0, 0)
+  const card = scrollToCalendar ? document.getElementById('calendar-card') : null
+  scrollToCalendar = false
+  if (card) card.scrollIntoView({ block: 'start' })
+  else window.scrollTo(0, 0)
 }
 
 async function screen(route: Route, member: Member): Promise<[string, Tab]> {
@@ -354,6 +468,48 @@ async function screen(route: Route, member: Member): Promise<[string, Tab]> {
           prescription: best ? prescribe(event, best.timeCs, goalCs ?? best.timeCs - 100, overrides, member.sex) : null,
           diagnosis: records.length ? diagnose(records, event, member.sex, member.birthYear, today) : null,
           error: flash.error,
+        }),
+        'sets',
+      ]
+    }
+    case '/sets/dryland': {
+      const flash = takeFlash()
+      const requested = parseEventKey(route.query.get('e'))
+      const event: SwimEvent = isSetEvent(requested) ? requested : isSetEvent(lastEvent) ? lastEvent : FREE_50
+      rememberEvent(event)
+      const saved = sessionTraining ?? loadTraining(today)
+      const usable = saved !== null && settingsProblem(saved, today) === null
+      const block = usable ? trainingBlock(event, await backend.myRecords(), member, saved, today) : null
+      const arrived = calendarReturn
+      calendarReturn = null
+      if (arrived) {
+        scrollToCalendar = true
+        if (block && saved) {
+          try {
+            calendarNotice = await pushCalendar(arrived, block.events, saved.start)
+          } catch (error) {
+            calendarError = message(error)
+          }
+        } else {
+          calendarError = '넣을 계획을 찾지 못했습니다. 장비와 요일을 고른 뒤 다시 눌러 주세요.'
+        }
+      }
+      const notice = calendarNotice
+      const failed = calendarError
+      calendarNotice = null
+      calendarError = null
+      return [
+        drylandHtml({
+          event,
+          settings: saved ?? defaultSettings(today),
+          block,
+          today,
+          error: flash.error,
+          connect: backend.demo
+            ? { naver: true, google: true, demo: true }
+            : { naver: NAVER_CALENDAR, google: Boolean(GOOGLE_CLIENT_ID), demo: false },
+          notice,
+          calendarError: failed,
         }),
         'sets',
       ]
@@ -880,6 +1036,26 @@ const submitHandlers: Record<string, (form: HTMLFormElement) => Promise<void>> =
     } catch (error) {
       showFormError(form, message(error))
     }
+  },
+
+  'training-form': async (form) => {
+    const event = parseEventKey(field(form, 'event'))
+    if (!isSetEvent(event)) return showFormError(form, '종목을 골라 주세요.')
+    const data = new FormData(form)
+    const days = (name: string) => data.getAll(name).map(Number)
+    const settings = parseSettings({
+      gear: { bar: data.has('bar'), band: data.has('band') },
+      swimDays: days('swimDay'),
+      swimTime: field(form, 'swimTime'),
+      dryDays: days('dryDay'),
+      dryTime: field(form, 'dryTime'),
+      start: field(form, 'start'),
+    })
+    if (!settings) return showFormError(form, '시각과 시작일을 확인해 주세요.')
+    const problem = settingsProblem(settings, todayIso())
+    if (problem) return showFormError(form, problem)
+    saveTraining(settings)
+    go(`#/sets/dryland?e=${eventKey(event)}`)
   },
 
   'goal-form': async (form) => {
@@ -1418,6 +1594,49 @@ const clickHandlers: Record<string, (button: HTMLButtonElement) => Promise<void>
     }
   },
 
+  'calendar-connect': async (button) => {
+    const provider = button.dataset.provider === 'google' ? 'google' : 'naver'
+    const event = parseEventKey(button.dataset.event)
+    const today = todayIso()
+    const settings = sessionTraining ?? loadTraining(today)
+    if (!me || !isSetEvent(event) || !settings || settingsProblem(settings, today)) return
+    scrollToCalendar = true
+    if (backend.demo) {
+      calendarNotice = `데모 모드라 실제로 넣지는 않습니다. 실제 앱에서는 ${PROVIDER_LABEL[provider]} 동의 화면이 한 번 뜨고 일정이 바로 들어갑니다.`
+      void render()
+      return
+    }
+    // state 는 이 기기에서 만든 난수 — 돌아왔을 때 같은지 본다(남이 만든 링크 막기).
+    const state = newState((bytes) => crypto.getRandomValues(bytes))
+    try {
+      sessionStorage.setItem(CALENDAR_PENDING_KEY, JSON.stringify({ provider, state, event: eventKey(event) }))
+    } catch {
+      calendarError = '이 브라우저에서는 바로 넣기를 쓸 수 없습니다. 아래 "다른 캘린더 · 직접 넣기"를 써 주세요.'
+      void render()
+      return
+    }
+    button.disabled = true
+    location.href =
+      provider === 'google' ? googleAuthorizeUrl(GOOGLE_CLIENT_ID, appBaseUrl(), state) : authorizeUrl(NAVER_CLIENT_ID, appBaseUrl(), state)
+  },
+
+  'download-ics': async (button) => {
+    const event = parseEventKey(button.dataset.event)
+    const today = todayIso()
+    const settings = sessionTraining ?? loadTraining(today)
+    if (!me || !isSetEvent(event) || !settings || settingsProblem(settings, today)) return
+    button.disabled = true
+    try {
+      const block = trainingBlock(event, await backend.myRecords(), me, settings, today)
+      const text = icsText(block.events, settings.start, icsStamp(new Date()))
+      saveFile(new Blob([text], { type: 'text/calendar;charset=utf-8' }), icsFileName(settings.start))
+    } catch (error) {
+      console.error(error)
+    } finally {
+      button.disabled = false
+    }
+  },
+
   'goal-shortcut': (button) => {
     const form = button.closest('form')
     const cs = Number(button.dataset.cs)
@@ -1683,8 +1902,51 @@ async function finishNaver(code: string, state: string): Promise<void> {
  * 네이버에서 돌아왔으면 먼저 처리한다. 주소의 `?code=…` 는 바로 지운다 —
  * 새로고침 때 같은 code 를 또 보내지 않고, 화면 주소에 남지도 않게.
  */
+/** 캘린더 동의 화면에 다녀오기 전에 둔 값을 꺼내고 지운다. */
+function takePendingCalendar(): ReturnType<typeof parsePending> {
+  try {
+    const pending = parsePending(JSON.parse(sessionStorage.getItem(CALENDAR_PENDING_KEY) ?? 'null'))
+    sessionStorage.removeItem(CALENDAR_PENDING_KEY)
+    return pending
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 캘린더 동의 화면에서 돌아왔으면 받아 둔다(ADR-0015). 넣는 일은 지상훈련 화면이 한다 —
+ * 로그인과 기록을 불러온 뒤라야 같은 계획을 다시 만들 수 있다. 주소의 토큰 · code 는 바로 지운다.
+ */
+function receiveCalendarReturn(): boolean {
+  const google = readGoogleCallback(location.hash)
+  const naver = google ? null : readCallback(location.search)
+  if (!google && !naver) return false
+  const pending = takePendingCalendar()
+  // 네이버 **로그인**에서 돌아온 것이면 여기서 다루지 않는다.
+  if (!google && (!pending || pending.provider !== 'naver' || naver?.state !== pending.state)) return false
+
+  history.replaceState(null, '', `${appBaseUrl()}#/sets/dryland${pending ? `?e=${encodeURIComponent(pending.event)}` : ''}`)
+  scrollToCalendar = true
+  if (google) {
+    if (!pending || pending.provider !== 'google' || google.state !== pending.state) {
+      calendarError = '구글 연결을 확인하지 못했습니다. 이 화면에서 다시 눌러 주세요.'
+    } else if (!google.token) {
+      calendarError = '구글 동의를 마치지 못했습니다. 취소했다면 다시 눌러 주세요.'
+    } else {
+      calendarReturn = { provider: 'google', token: google.token }
+    }
+  } else if (naver) {
+    if (naver.error || !naver.code || !naver.state) {
+      calendarError = '네이버 동의를 마치지 못했습니다. 취소했다면 다시 눌러 주세요.'
+    } else {
+      calendarReturn = { provider: 'naver', code: naver.code, state: naver.state }
+    }
+  }
+  return true
+}
+
 async function boot(): Promise<void> {
-  const callback = readCallback(location.search)
+  const callback = receiveCalendarReturn() ? null : readCallback(location.search)
   if (callback) {
     history.replaceState(null, '', `${appBaseUrl()}#/login`)
     let expected: string | null = null

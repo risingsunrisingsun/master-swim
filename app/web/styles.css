@@ -1766,3 +1766,119 @@ input[type='date']::-webkit-date-and-time-value {
 .error-text {
   color: var(--danger, #c62828);
 }
+
+/* ── 지상훈련 · 캘린더 ─────────────────── */
+
+.day-chips {
+  display: flex;
+  gap: 6px;
+}
+
+.day-chip {
+  flex: 1 1 0;
+  position: relative;
+}
+
+.day-chip.wide {
+  flex: 0 0 auto;
+  min-width: 88px;
+}
+
+.day-chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.day-chip span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--field);
+  background: var(--surface);
+  font-size: 15px;
+}
+
+.day-chip input:checked + span {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+  font-weight: 700;
+}
+
+.day-chip input:focus-visible + span {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.week-list,
+.calendar-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.week-row {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  font-size: 15px;
+}
+
+.week-row.is-rest {
+  color: var(--muted);
+}
+
+.week-day {
+  flex: 0 0 1.5em;
+  font-weight: 700;
+}
+
+.note-lines {
+  margin: 0;
+  padding-left: 1.3em;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.calendar-links .button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  text-decoration: none;
+}
+
+.calendar-help > summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--blue-dark);
+  font-weight: 700;
+}
+
+.bullets {
+  margin: 0;
+  padding-left: 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.calendar-connect {
+  width: 100%;
+}
+
+.calendar-help .stack {
+  padding-top: 4px;
+}

@@ -65,6 +65,35 @@ redeem-invite 와 같게 두기 위해서이고, 토큰 없이 부르면 401 이
 4. "개발 중" 상태에서는 **멤버관리 → 테스터 ID** 에 등록한 네이버 아이디만 로그인된다. 운영진이
    시험해 본 뒤 **검수 요청**을 해서 "서비스 적용"이 되면 모든 회원이 쓸 수 있다.
 
+## 3-2. 캘린더에 바로 넣기 (ADR-0015)
+
+지상훈련 화면의 "네이버 캘린더에 넣기" · "구글 캘린더에 넣기" 버튼. 설정한 것만 보인다. 둘 다 안 해도 앱은 돌아간다
+(파일 받기만 보인다).
+
+**네이버**
+
+1. 개발자센터 → 내 애플리케이션 → **API 설정**에서 사용 API 에 **캘린더**를 더한다(로그인과 같은 앱).
+   Callback URL 은 로그인과 같아서 건드리지 않는다. 검수가 끝난 앱이면 권한 추가로 다시 검수를 받아야 할 수 있다.
+2. 함수 배포 — Secrets 는 로그인 때 넣은 `NAVER_CLIENT_ID` · `NAVER_CLIENT_SECRET` 을 같이 쓴다.
+
+   ```sh
+   npx supabase functions deploy naver-calendar --project-ref <프로젝트 ref> --no-verify-jwt
+   ```
+
+   로그인한 회원인지는 함수 안에서 본다(set-passwords 와 같다).
+3. 저장소 Variables 에 `NINETEEN_NAVER_CALENDAR` = `1`. 1 · 2 를 마친 뒤에 넣는다 — 먼저 넣으면 회원이 동의 화면까지 갔다가 막힌다.
+4. 운영자 계정으로 먼저 눌러 본다. "개발 중" 상태에서는 테스터 ID 만 된다.
+
+**구글**
+
+1. <https://console.cloud.google.com> 에서 프로젝트를 만들고 **Google Calendar API** 를 사용 설정한다.
+2. **OAuth 동의 화면** — 사용자 유형 "외부", 범위에 `.../auth/calendar.events` 하나.
+   "테스트" 상태에서는 등록한 테스트 사용자(100명까지)만 되고, "프로덕션"으로 올리되 검증을 받지 않으면
+   회원에게 "확인되지 않은 앱" 경고가 뜬다(고급 → 이동). 검증 없이 동의할 수 있는 사람은 프로젝트 평생 100명이다.
+3. **사용자 인증 정보 → OAuth 클라이언트 ID → 웹 애플리케이션**
+   - 승인된 리디렉션 URI: `https://risingsunrisingsun.github.io/master-swim/app/` — 한 글자라도 다르면 실패한다
+4. Client ID(공개값)를 저장소 Variables 의 `NINETEEN_GOOGLE_CLIENT_ID` 에 넣는다. Client Secret 은 쓰지 않는다.
+
 ## 4. 첫 운영자
 
 앱에서는 운영자를 만들 수 없다(운영자가 있어야 회원을 만든다). SQL Editor 에서:

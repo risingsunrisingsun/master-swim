@@ -86,6 +86,11 @@ export interface Backend {
    * 자동 연결, 아니면 가입 신청을 남긴다. 데모 모드에서는 code 가 `demo:실명` 이다.
    */
   naverSignIn(code: string, state: string): Promise<NaverResult>
+  /**
+   * 네이버 동의 화면에서 돌아온 code · state 로 회원의 네이버 기본 캘린더에 일정을 넣는다(ADR-0015).
+   * `icals` 는 일정 하나에 iCalendar 문자열 하나. 네이버 토큰은 저장하지 않는다.
+   */
+  addToNaverCalendar(code: string, state: string, icals: readonly string[]): Promise<{ added: number; failed: number }>
   /** 로그인한 본인의 비밀번호 바꾸기. 지금 비밀번호를 한 번 더 확인한다. */
   changePassword(current: string, next: string): Promise<void>
   /** 운영자가 정해 준 비밀번호를 아직 쓰는 중이면 true. 홈이 바꾸라고 알린다. */

@@ -25,6 +25,7 @@ import type { SwimEvent, SwimRecord } from '../core/types'
 import { timeInputsHtml } from './records'
 import { adminHeadHtml, errorHtml, esc, eventChipsHtml } from './views'
 import type { Diagnosis, Finding } from '../core/priority'
+import { drylandLinkHtml } from './dryland'
 
 const seconds = (cs: number): string => (cs / 100).toFixed(2)
 
@@ -125,6 +126,7 @@ export function setsHtml(view: SetsView): string {
           <p class="small muted">지금 기록이 있어야 1초씩 줄이는 세트를 계산할 수 있습니다.</p>
         </section>
         <a class="button primary" href="#/records/new?e=${key}">${eventLabel(view.event)} 기록 넣기</a>
+        ${drylandLinkHtml(view.event)}
       </div>`
   }
 
@@ -162,6 +164,7 @@ export function setsHtml(view: SetsView): string {
     return `${head}<div class="page-body">
         ${chips}${priorityHtml(view.diagnosis, view.event)}${form}
         <section class="card soft"><p>목표가 지금 최고기록보다 빠르지 않습니다. 이미 닿았다면 새 목표를 정해 보세요.</p></section>
+        ${drylandLinkHtml(view.event)}
       </div>`
   }
 
@@ -183,6 +186,7 @@ export function setsHtml(view: SetsView): string {
       ${summary}
       ${first ? stepHtml(first, true) : ''}
       ${rest.map((step) => stepHtml(step, false)).join('')}
+      ${drylandLinkHtml(view.event)}
       ${basis}
       ${truncated}
       ${form}

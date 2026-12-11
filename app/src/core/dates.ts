@@ -66,3 +66,16 @@ function daysInMonth(y: number, m: number): number {
 function pad(n: number): string {
   return String(n).padStart(2, '0')
 }
+
+/** 0 = 일요일 … 6 = 토요일. 날짜만으로 구한다(시간대 무관). */
+export function weekdayIndex(date: string): number {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number]
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+}
+
+/** n 일 전후의 날짜. */
+export function addDays(date: string, n: number): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number]
+  const moved = new Date(Date.UTC(y, m - 1, d + n))
+  return isoOf(moved.getUTCFullYear(), moved.getUTCMonth() + 1, moved.getUTCDate())
+}
