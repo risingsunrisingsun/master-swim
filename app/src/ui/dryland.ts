@@ -170,7 +170,7 @@ function calendarHtml(view: DrylandView, block: DrylandBlock): string {
         <p class="small muted">버튼마다 구글 캘린더가 열립니다. 내용을 확인하고 저장을 누르세요.</p>
         <ul class="calendar-links">${links}</ul>`
   const body = direct
-    ? `<p class="small">버튼을 누르면 동의 화면이 한 번 뜨고, 일정 ${block.events.length}개가 내 캘린더에 바로 들어갑니다.</p>
+    ? `<p class="small">버튼을 누르면 동의 화면이 뜹니다. <strong>캘린더 항목을 켠 채로</strong> 동의하면 일정 ${block.events.length}개가 내 캘린더에 바로 들어갑니다.</p>
       ${connectButtons}
       <p class="hint">일정을 넣는 데만 씁니다. 다른 일정을 읽지 않고, 연결 정보를 저장하지 않습니다. 같은 계획을 다시 넣으면 앞의 것을 덮어씁니다.</p>
       <details class="calendar-help">

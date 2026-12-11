@@ -12,9 +12,20 @@ export const NAVER_AUTHORIZE = 'https://nid.naver.com/oauth2.0/authorize'
 /** sessionStorage 에 state 를 두는 키. */
 export const NAVER_STATE_KEY = 'nineteen-naver-state'
 
-export function authorizeUrl(clientId: string, redirectUri: string, state: string): string {
+/**
+ * `reprompt` 는 동의 화면을 다시 띄운다(네이버 `auth_type=reprompt`). 로그인 때 이미 동의한 회원은
+ * 동의 화면이 건너뛰어져서, 나중에 더한 권한(캘린더)이 토큰에 실리지 않는다 — 그 토큰으로 캘린더 API 를
+ * 부르면 401 · 024(인증 실패)가 난다. 캘린더에 넣을 때는 반드시 다시 묻는다(ADR-0015).
+ */
+export function authorizeUrl(clientId: string, redirectUri: string, state: string, reprompt = false): string {
   const url = new URL(NAVER_AUTHORIZE)
-  url.search = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri, state }).toString()
+  url.search = new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    state,
+    ...(reprompt ? { auth_type: 'reprompt' } : {}),
+  }).toString()
   return url.toString()
 }
 

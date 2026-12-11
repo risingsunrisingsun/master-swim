@@ -1617,7 +1617,7 @@ const clickHandlers: Record<string, (button: HTMLButtonElement) => Promise<void>
     }
     button.disabled = true
     location.href =
-      provider === 'google' ? googleAuthorizeUrl(GOOGLE_CLIENT_ID, appBaseUrl(), state) : authorizeUrl(NAVER_CLIENT_ID, appBaseUrl(), state)
+      provider === 'google' ? googleAuthorizeUrl(GOOGLE_CLIENT_ID, appBaseUrl(), state) : authorizeUrl(NAVER_CLIENT_ID, appBaseUrl(), state, true)
   },
 
   'download-ics': async (button) => {
